@@ -13,12 +13,24 @@ let chiefModel = null; // We need a global reference to the model for animation
 
 // --- 1. Scene Setup ---
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, 682 / 2560, 0.1, 1000);
+// Updated aspect ratio calc might be safer
+const container = document.getElementById('canvas-container');
+const camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const container = document.getElementById('canvas-container');
 renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(window.devicePixelRatio); // sharper rendering
 container.appendChild(renderer.domElement);
+
+// Handle window resize
+window.addEventListener('resize', () => {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    renderer.setSize(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    composer.setSize(width, height);
+});
 
 // --- 2. Lighting ---
 const fillLight = new THREE.PointLight(0xffffff, 0.8);
@@ -29,20 +41,23 @@ scene.add(camera);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.enablePan = false;
-controls.enableZoom = false;
+controls.enableZoom = true; // Allow zoom now for better inspection
 // Add a small amount of auto-rotation for a dynamic feel when idle
 controls.autoRotate = true;
-controls.autoRotateSpeed = 0.2; // Adjust speed here (positive/negative for direction)
+controls.autoRotateSpeed = 0.5; // Slightly faster for more life
 
 // --- 4. Post-Processing ---
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), 0.5, 0.5, 0.85);
+bloomPass.strength = 0.6; // Bump bloom for holo feel
+bloomPass.radius = 0.4;
+bloomPass.threshold = 0.1;
 composer.addPass(bloomPass);
+
 const bokehPass = new BokehPass(scene, camera, { focus: 2.3, aperture: 0.005, maxblur: 0.005 });
 composer.addPass(bokehPass);
 
-// --- 5. Environment ---
 // --- 5. Environment ---
 const rgbeLoader = new RGBELoader();
 rgbeLoader.load('/static/assets/kiara_9d_dawn_4k.hdr', (texture) => {
@@ -57,12 +72,6 @@ rgbeLoader.load('/static/assets/kiara_9d_dawn_4k.hdr', (texture) => {
 
     scene.environment = texture;
     scene.environmentIntensity = backgroundIntensity;
-
-});
-rgbeLoader.load('/static/assets/kiara_9d_dawn_4k.hdr', (texture) => {
-    texture.mapping = THREE.EquirectangularReflectionMapping;
-    scene.background = texture;
-    scene.environment = texture;
 });
 
 // --- 6. Load Model ---
@@ -72,12 +81,11 @@ const fbxLoader = new FBXLoader();
 const textureLoader = new THREE.TextureLoader();
 
 fbxLoader.load(modelPath, (object) => {
-    // --- THIS LOCATION AND SIZE CODE IS LOCKED ---
     object.scale.set(0.035, 0.035, 0.035);
-    const targetX = 0.00, targetY = 1.2, cameraZ = 2.6;
+    // Adjusted camera for better fit with new UI
+    const targetX = 0.00, targetY = 1.2, cameraZ = 2.8;
     controls.target.set(targetX, targetY, 0);
     camera.position.set(targetX, targetY, cameraZ);
-    // --- END OF LOCKED CODE ---
 
     object.traverse((child) => {
         if (child.isMesh && Array.isArray(child.material)) {
@@ -124,5 +132,48 @@ function animate() {
 }
 animate();
 
-async function updateStats() { try { const response = await fetch('/stats'); const data = await response.json(); document.getElementById('time').innerText = data.time; document.getElementById('date').innerText = data.date; document.getElementById('cpu-load').innerText = data.cpu.load.toFixed(1); document.getElementById('cpu-temp').innerText = data.cpu.temp; document.getElementById('gpu-load').innerText = data.gpu.load; document.getElementById('gpu-temp').innerText = data.gpu.temp; document.getElementById('ram-usage').innerText = data.ram.used_percent.toFixed(1); } catch (error) {} }
-setInterval(updateStats, 2000); updateStats();
+// Helper to update bars
+function updateBar(id, value, max = 100) {
+    const el = document.getElementById(id);
+    if (el) {
+        let percent = Math.min(Math.max((value / max) * 100, 0), 100);
+        el.style.width = percent + '%';
+
+        // Color change based on load/temp?
+        if (value > 80) {
+            el.style.backgroundColor = 'var(--halo-alert)';
+            el.style.boxShadow = '0 0 10px var(--halo-alert)';
+        } else {
+            el.style.backgroundColor = ''; // Revert to CSS default
+            el.style.boxShadow = '';
+        }
+    }
+}
+
+async function updateStats() {
+    try {
+        const response = await fetch('/stats');
+        const data = await response.json();
+
+        // Text Updates
+        document.getElementById('time').innerText = data.time;
+        document.getElementById('date').innerText = data.date;
+        document.getElementById('cpu-load').innerText = data.cpu.load.toFixed(1);
+        document.getElementById('cpu-temp').innerText = data.cpu.temp;
+        document.getElementById('gpu-load').innerText = data.gpu.load;
+        document.getElementById('gpu-temp').innerText = data.gpu.temp;
+        document.getElementById('ram-usage').innerText = data.ram.used_percent.toFixed(1);
+
+        // Bar Updates
+        updateBar('cpu-load-bar', data.cpu.load);
+        updateBar('cpu-temp-bar', data.cpu.temp, 100); // Assuming 100C max
+        updateBar('gpu-load-bar', data.gpu.load);
+        updateBar('gpu-temp-bar', data.gpu.temp, 100);
+        updateBar('ram-load-bar', data.ram.used_percent);
+
+    } catch (error) {
+        // console.error("Stats update failed", error);
+    }
+}
+setInterval(updateStats, 1000); // Faster updates for smooth bars
+updateStats();
