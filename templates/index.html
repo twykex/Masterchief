@@ -6,9 +6,9 @@
     <!-- Link to Google Fonts for our Halo-style font -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@200;400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@200;400;600;800&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="/static/style.css?v=halo_ui">
+    <link rel="stylesheet" href="/static/style.css?v=halo_ui_v2">
     <link rel="icon" href="data:,">
 </head>
 <body>
@@ -16,31 +16,108 @@
 
     <!-- This is the full UI overlay -->
     <div id="info-overlay">
-        <div class="header">
-            <h1 id="time">--:--:--</h1>
-            <p id="date">----------</p>
-        </div>
-        <div class="stats-grid">
-            <div class="stat-box">
-                <h2>CPU</h2>
-                <p class="stat-value"><span id="cpu-load">--</span>%</p>
-                <p class="stat-temp"><span id="cpu-temp">--</span>°C</p>
+        <!-- Decorative HUD Frame Elements -->
+        <div class="hud-decoration top-left-bracket"></div>
+        <div class="hud-decoration top-right-bracket"></div>
+        <div class="hud-decoration bottom-left-bracket"></div>
+        <div class="hud-decoration bottom-right-bracket"></div>
+        <div class="hud-line top-line"></div>
+        <div class="hud-line bottom-line"></div>
+
+        <header class="hud-section hud-top">
+            <div class="time-container">
+                <h1 id="time">--:--:--</h1>
+                <p id="date">----------</p>
             </div>
-            <div class="stat-box">
-                <h2>GPU</h2>
-                <p class="stat-value"><span id="gpu-load">--</span>%</p>
-                <p class="stat-temp"><span id="gpu-temp">--</span>°C</p>
+        </header>
+
+        <aside class="hud-section hud-left">
+            <div class="stat-panel cpu-panel">
+                <div class="panel-header">
+                    <h2>CPU SYSTEMS</h2>
+                    <div class="status-light"></div>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-row">
+                        <span class="label">LOAD</span>
+                        <div class="value-group">
+                            <span class="value" id="cpu-load">--</span>
+                            <span class="unit">%</span>
+                        </div>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-fill" id="cpu-load-bar" style="width: 0%"></div>
+                    </div>
+
+                    <div class="stat-row">
+                        <span class="label">TEMP</span>
+                        <div class="value-group">
+                            <span class="value" id="cpu-temp">--</span>
+                            <span class="unit">°C</span>
+                        </div>
+                    </div>
+                     <div class="bar-container">
+                        <div class="bar-fill temp-bar" id="cpu-temp-bar" style="width: 0%"></div>
+                    </div>
+                </div>
             </div>
-            <div class="stat-box">
-                <h2>RAM</h2>
-                <p class="stat-value"><span id="ram-usage">--</span>%</p>
+        </aside>
+
+        <aside class="hud-section hud-right">
+            <div class="stat-panel gpu-panel">
+                <div class="panel-header">
+                    <h2>GPU SYSTEMS</h2>
+                    <div class="status-light"></div>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-row">
+                        <span class="label">LOAD</span>
+                        <div class="value-group">
+                            <span class="value" id="gpu-load">--</span>
+                            <span class="unit">%</span>
+                        </div>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-fill" id="gpu-load-bar" style="width: 0%"></div>
+                    </div>
+
+                    <div class="stat-row">
+                        <span class="label">TEMP</span>
+                        <div class="value-group">
+                            <span class="value" id="gpu-temp">--</span>
+                            <span class="unit">°C</span>
+                        </div>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-fill temp-bar" id="gpu-temp-bar" style="width: 0%"></div>
+                    </div>
+                </div>
             </div>
-        </div>
+        </aside>
+
+        <footer class="hud-section hud-bottom">
+            <div class="stat-panel ram-panel">
+                 <div class="panel-header">
+                    <h2>MEMORY MODULE</h2>
+                    <div class="status-light"></div>
+                </div>
+                <div class="stat-row horizontal">
+                    <span class="label">USAGE</span>
+                    <div class="value-group">
+                        <span class="value" id="ram-usage">--</span>
+                        <span class="unit">%</span>
+                    </div>
+                </div>
+                <div class="bar-container large">
+                    <div class="bar-fill" id="ram-load-bar" style="width: 0%"></div>
+                </div>
+            </div>
+        </footer>
     </div>
 
     <script type="importmap">
         { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
     </script>
-    <script type="module" src="/static/main.js?v=halo_ui"></script>
+    <script type="module" src="/static/main.js?v=halo_ui_v2"></script>
 </body>
 </html>
