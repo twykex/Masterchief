@@ -1,115 +1,113 @@
-# app.py (Final Version with Correct Bottle Template Path)
+"""UNSC System Monitor — FastAPI entrypoint.
 
+Serves the MJOLNIR HUD frontend, streams live telemetry over /ws, and hosts
+the media/weather background tasks. Run `python app.py --mock` for simulated
+data on any machine."""
+
+import asyncio
+import contextlib
 import sys
-import platform
-import random
-import datetime
+import urllib.request
 import webbrowser
-import os
-import time
-from threading import Timer
-import psutil
 
-# --- NEW: Import TEMPLATE_PATH ---
-from bottle import Bottle, run, template, static_file, TEMPLATE_PATH
+import uvicorn
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
-# --- 1. CONFIGURATION ---
-SERVER_HOST = '0.0.0.0'
-SERVER_PORT = 5050
+from server.config import PROJECT_ROOT, load_config
+from server.hub import Hub
+from server.media import media_task
+from server.sensors import SensorService
+from server.weather import weather_task
 
-# --- 2. ROBUST PORT CONFLICT RESOLUTION (Unchanged) ---
-def check_and_free_port(port):
-    print(f"Checking for conflicts on port {port}...")
-    try:
-        my_pid = os.getpid()
-        for conn in psutil.net_connections():
-            if conn.status == 'LISTEN' and conn.laddr.port == port:
-                if conn.pid and conn.pid != my_pid:
-                    p = psutil.Process(conn.pid)
-                    print(f"  - CONFLICT: Port {port} is in use by PID {p.pid} ({p.name()}).")
-                    print(f"  - Attempting to terminate the conflicting process...")
-                    p.kill(); p.wait(timeout=3)
-                    print(f"  - SUCCESS: Process {p.pid} terminated.")
-                    time.sleep(1); break
-        print("  - No conflicts found on accessible processes.")
-    except psutil.AccessDenied:
-        print(f"  - WARNING: Could not check all processes for port conflicts due to macOS security.")
-        print(f"  - The script will attempt to start. If it fails with 'Address already in use',")
-        print(f"  - please close the other program using port {port} and restart.")
-    except Exception as e:
-        print(f"  - An unexpected error occurred during port check: {e}")
-    print("  - Port check complete.")
+config = load_config()
+hub = Hub(history_size=int(config["sensors"]["history_size"]))
+sensors = SensorService(config, hub)
 
-# --- OS Detection and Initialization (Unchanged) ---
-IS_WINDOWS = platform.system() == "Windows"
-# ... (rest of OS detection logic) ...
-gpu_handle = None
-if IS_WINDOWS:
-    try:
-        import pynvml
-        pynvml.nvmlInit()
-        gpu_handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-        print("✅ Successfully initialized NVIDIA GPU monitoring for Windows.")
-    except Exception as e:
-        print(f"⚠️ Could not initialize NVIDIA monitoring on Windows: {e}")
-        print("   GPU stats will be mocked.")
-        IS_WINDOWS = False
-else:
-    print("✅ Running on non-Windows OS. GPU stats will be mocked.")
 
-# --- Bottle Application Setup (Updated) ---
-PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-STATIC_ROOT = os.path.join(PROJECT_ROOT, 'static')
-TEMPLATE_ROOT = os.path.join(PROJECT_ROOT, 'templates')
-
-# --- NEW: Tell Bottle where to find the templates folder ---
-TEMPLATE_PATH.insert(0, TEMPLATE_ROOT)
-
-app = Bottle()
-
-# --- Route definitions (Updated) ---
-@app.route('/')
-def index():
-    # --- NEW: Use the simpler, relative path name ---
-    return template('index.html')
-
-@app.route('/static/<filepath:path>')
-def server_static(filepath):
-    return static_file(filepath, root=STATIC_ROOT)
-
-# ... (get_stats function is unchanged) ...
-@app.route('/stats')
-def get_stats():
-    now = datetime.datetime.now()
-    cpu_percent = psutil.cpu_percent(interval=None)
-    ram = psutil.virtual_memory()
-    ram_percent = ram.percent
-    if IS_WINDOWS and gpu_handle:
-        gpu_temp = pynvml.nvmlDeviceGetTemperature(gpu_handle, pynvml.NVML_TEMPERATURE_GPU)
-        gpu_util = pynvml.nvmlDeviceGetUtilizationRates(gpu_handle)
-        gpu_load_percent = gpu_util.gpu
-        cpu_temp = "N/A"
-    else:
-        cpu_temp = f"{random.uniform(45.0, 65.0):.1f}"
-        gpu_temp = int(random.uniform(50.0, 75.0))
-        gpu_load_percent = random.randint(5, 40)
-    data = {
-        "time": now.strftime("%H:%M:%S"),
-        "date": now.strftime("%A, %B %d"),
-        "cpu": {"load": cpu_percent, "temp": cpu_temp},
-        "gpu": {"load": gpu_load_percent, "temp": gpu_temp},
-        "ram": {"used_percent": ram_percent}
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    hub.loop = asyncio.get_running_loop()
+    sensors.start()
+    hub.hello = {
+        "type": "hello",
+        "cpu_name": sensors.cpu_name,
+        "gpu_name": sensors.gpu_name,
+        "cores": sensors.cores,
+        "ram_total_gb": sensors.ram_total_gb,
+        "tier": sensors.tier,
+        "thresholds": config["thresholds"],
+        "display": config["display"],
     }
-    return data
+    def _log_crash(name):
+        def cb(task):
+            if not task.cancelled() and task.exception() is not None:
+                print(f"[{name}] background task died: {task.exception()!r}", flush=True)
+        return cb
 
-# --- Browser Opening and Server Start (Unchanged) ---
-def open_browser():
-    webbrowser.open_new(f'http://127.0.0.1:{SERVER_PORT}/')
+    tasks = []
+    if config["media"]["enabled"]:
+        task = asyncio.create_task(media_task(hub, config))
+        task.add_done_callback(_log_crash("media"))
+        tasks.append(task)
+    if config["weather"]["enabled"]:
+        task = asyncio.create_task(weather_task(hub, config))
+        task.add_done_callback(_log_crash("weather"))
+        tasks.append(task)
+    yield
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    sensors.stop()
 
-if __name__ == '__main__':
-    check_and_free_port(SERVER_PORT)
-    Timer(1, open_browser).start()
-    print("\n🚀 Server starting...")
-    print("   Listening on all network interfaces. To access from another device, use:")
-    print(f"   http://<YOUR_PC_IP_ADDRESS>:{SERVER_PORT}\n")
-    run(app, host=SERVER_HOST, port=SERVER_PORT, debug=True, reloader=False)
+
+app = FastAPI(lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static")
+
+
+@app.get("/")
+async def index():
+    return FileResponse(PROJECT_ROOT / "templates" / "index.html")
+
+
+@app.get("/healthz")
+async def healthz():
+    return {"ok": True, "tier": sensors.tier}
+
+
+@app.get("/stats")
+async def stats():
+    return JSONResponse(hub.latest or {})
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    await hub.register(websocket)
+    try:
+        while True:
+            await websocket.receive_text()  # keep-alive; client sends nothing meaningful
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await hub.unregister(websocket)
+
+
+def _already_running(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1):
+            return True
+    except Exception:
+        return False
+
+
+if __name__ == "__main__":
+    port = int(config["server"]["port"])
+    if _already_running(port):
+        print(f"Another instance is already serving on port {port}; exiting.")
+        sys.exit(0)
+    if config.get("dev"):
+        webbrowser.open_new(f"http://127.0.0.1:{port}/")
+    print(f"\n>> UNSC SYSTEM MONITOR — http://127.0.0.1:{port}/  (Ctrl+C to stop)\n")
+    uvicorn.run(app, host=config["server"]["host"], port=port, log_level="warning")

@@ -1,0 +1,13 @@
+# Core (all platforms)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+psutil>=5.9
+httpx>=0.27
+
+# Windows-only telemetry & media (imports are guarded; the app runs without them)
+nvidia-ml-py>=12.535; sys_platform == "win32"
+HardwareMonitor>=1.2; sys_platform == "win32"
+winrt-runtime>=3.0; sys_platform == "win32"
+winrt-Windows.Foundation>=3.0; sys_platform == "win32"
+winrt-Windows.Media.Control>=3.0; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=3.0; sys_platform == "win32"

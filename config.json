@@ -1,0 +1,15 @@
+{
+  "server": { "host": "127.0.0.1", "port": 5050 },
+  "sensors": { "interval_seconds": 1.0, "force_mock": false, "history_size": 120 },
+  "thresholds": { "cpu_warn_c": 85, "cpu_crit_c": 95, "gpu_warn_c": 80, "gpu_crit_c": 90 },
+  "weather": { "enabled": true, "latitude": 51.5, "longitude": -0.12, "refresh_minutes": 15 },
+  "media": { "enabled": true, "poll_seconds": 2.0 },
+  "display": { "render_scale": 1.0, "max_fps": 60 },
+  "kiosk": {
+    "browser_path": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "window_x": 2560,
+    "window_y": 0,
+    "window_w": 1100,
+    "window_h": 3840
+  }
+}

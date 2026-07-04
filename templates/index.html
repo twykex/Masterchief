@@ -2,45 +2,172 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>UNSC System Monitor</title>
-    <!-- Link to Google Fonts for our Halo-style font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@200;400;600&display=swap" rel="stylesheet">
-
-    <link rel="stylesheet" href="/static/style.css?v=halo_ui">
+    <link rel="stylesheet" href="/static/style.css?v=2">
     <link rel="icon" href="data:,">
 </head>
-<body>
-    <div id="canvas-container"></div>
+<body data-status="nominal" data-link="down">
 
-    <!-- This is the full UI overlay -->
-    <div id="info-overlay">
-        <div class="header">
-            <h1 id="time">--:--:--</h1>
-            <p id="date">----------</p>
-        </div>
-        <div class="stats-grid">
-            <div class="stat-box">
-                <h2>CPU</h2>
-                <p class="stat-value"><span id="cpu-load">--</span>%</p>
-                <p class="stat-temp"><span id="cpu-temp">--</span>°C</p>
+    <!-- Boot splash: covers everything until model + HDR + first snapshot arrive -->
+    <div id="boot-splash">
+        <div class="boot-inner">
+            <div class="boot-emblem">
+                <svg viewBox="0 0 100 100" width="120" height="120">
+                    <polygon points="50,4 90,26 90,74 50,96 10,74 10,26" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <polygon points="50,18 78,34 78,66 50,82 22,66 22,34" fill="none" stroke="currentColor" stroke-width="0.75" opacity="0.5"/>
+                    <text x="50" y="58" text-anchor="middle" font-size="22" fill="currentColor" font-family="inherit" letter-spacing="2">117</text>
+                </svg>
             </div>
-            <div class="stat-box">
-                <h2>GPU</h2>
-                <p class="stat-value"><span id="gpu-load">--</span>%</p>
-                <p class="stat-temp"><span id="gpu-temp">--</span>°C</p>
-            </div>
-            <div class="stat-box">
-                <h2>RAM</h2>
-                <p class="stat-value"><span id="ram-usage">--</span>%</p>
-            </div>
+            <p class="boot-title">UNSC SYSTEMS INITIALIZING</p>
+            <div class="boot-bar"><div id="boot-progress"></div></div>
+            <p id="boot-detail">ESTABLISHING UPLINK…</p>
         </div>
     </div>
 
+    <div id="canvas-container"></div>
+
+    <div id="hud">
+
+        <!-- ZONE: header -->
+        <header id="zone-top">
+            <div class="unsc-strip">
+                <span class="strip-left">UNSC // SPARTAN-117 // MJOLNIR MK.VI</span>
+                <span class="strip-right" id="sensor-link">LINK: ----</span>
+            </div>
+            <div id="clock-row">
+                <h1 id="clock">--:--</h1>
+                <div id="clock-side">
+                    <span id="clock-seconds">--</span>
+                    <span id="clock-ampm"></span>
+                </div>
+            </div>
+            <div id="date-row">
+                <span id="date">----------</span>
+                <span id="weather-chip" hidden>
+                    <span id="weather-icon"></span>
+                    <span id="weather-temp">--°</span>
+                    <span id="weather-wind"></span>
+                </span>
+            </div>
+        </header>
+
+        <!-- ZONE: energy shield -->
+        <div id="zone-shield">
+            <div class="shield-label">
+                <span>ENERGY SHIELD</span>
+                <span id="shield-pct">---%</span>
+            </div>
+            <div id="shield-bar" aria-hidden="true"></div>
+        </div>
+
+        <!-- ZONE: clear space for the Chief -->
+        <div id="zone-model">
+            <div class="bracket tl"></div>
+            <div class="bracket tr"></div>
+            <div class="bracket bl"></div>
+            <div class="bracket br"></div>
+            <div id="alert-banner" hidden>
+                <span id="alert-text">MJOLNIR THERMAL WARNING</span>
+            </div>
+            <div id="uplink-banner" hidden>
+                <span>UPLINK LOST — RECONNECTING</span>
+            </div>
+        </div>
+
+        <!-- ZONE: telemetry cluster -->
+        <section id="zone-stats">
+            <div class="panel panel-cpu">
+                <div class="panel-head">
+                    <h2>CPU</h2>
+                    <span class="panel-sub" id="cpu-name"></span>
+                </div>
+                <div class="panel-main">
+                    <div class="bignum"><span id="cpu-load">--</span><small>%</small></div>
+                    <div class="sidevals">
+                        <div class="sideval"><label>TEMP</label><span><b id="cpu-temp">--</b>°C</span></div>
+                        <div class="sideval"><label>PWR</label><span><b id="cpu-power">--</b>W</span></div>
+                    </div>
+                </div>
+                <canvas id="cpu-cores" class="cores-canvas"></canvas>
+                <canvas id="cpu-spark" class="spark-canvas"></canvas>
+            </div>
+
+            <div class="panel panel-gpu">
+                <div class="panel-head">
+                    <h2>GPU</h2>
+                    <span class="panel-sub" id="gpu-name"></span>
+                </div>
+                <div class="panel-main">
+                    <div class="bignum"><span id="gpu-load">--</span><small>%</small></div>
+                    <div class="sidevals">
+                        <div class="sideval"><label>TEMP</label><span><b id="gpu-temp">--</b>°C</span></div>
+                        <div class="sideval"><label>HOT</label><span><b id="gpu-hotspot">--</b>°C</span></div>
+                    </div>
+                </div>
+                <div class="meter-row">
+                    <label>VRAM</label>
+                    <div class="meter"><div id="gpu-vram-fill"></div></div>
+                    <span id="gpu-vram-text">--</span>
+                </div>
+                <div class="pair-row">
+                    <span><label>PWR</label> <b id="gpu-power">--</b>W</span>
+                    <span><label>FAN</label> <b id="gpu-fan">--</b>%</span>
+                </div>
+                <canvas id="gpu-spark" class="spark-canvas"></canvas>
+            </div>
+
+            <div class="panel panel-small">
+                <div class="panel-head"><h2>MEMORY</h2></div>
+                <div class="bignum small"><span id="ram-percent">--</span><small>%</small></div>
+                <div class="meter-row">
+                    <div class="meter"><div id="ram-fill"></div></div>
+                </div>
+                <p class="footnote"><span id="ram-used">--</span> / <span id="ram-total">--</span> GB</p>
+            </div>
+
+            <div class="panel panel-small">
+                <div class="panel-head"><h2>NETWORK</h2></div>
+                <div class="net-rows">
+                    <div class="net-row"><span class="net-arrow">▼</span><b id="net-down">--</b></div>
+                    <div class="net-row"><span class="net-arrow up">▲</span><b id="net-up">--</b></div>
+                </div>
+                <canvas id="net-spark" class="spark-canvas"></canvas>
+            </div>
+
+            <div class="panel panel-small">
+                <div class="panel-head"><h2>DISK</h2></div>
+                <div class="net-rows">
+                    <div class="net-row"><span class="net-arrow">R</span><b id="disk-read">--</b></div>
+                    <div class="net-row"><span class="net-arrow up">W</span><b id="disk-write">--</b></div>
+                </div>
+                <div class="meter-row">
+                    <div class="meter"><div id="disk-fill"></div></div>
+                </div>
+                <p class="footnote">C: <span id="disk-usage">--</span>% USED</p>
+            </div>
+        </section>
+
+        <!-- ZONE: media -->
+        <footer id="zone-media" class="away">
+            <img id="media-art" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+            <div id="media-info">
+                <p id="media-title">--</p>
+                <p id="media-artist">--</p>
+            </div>
+            <div id="media-progress"><div id="media-progress-fill"></div></div>
+        </footer>
+
+    </div>
+
     <script type="importmap">
-        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+    {
+        "imports": {
+            "three": "/static/vendor/three/three.module.js",
+            "three/addons/": "/static/vendor/three/addons/"
+        }
+    }
     </script>
-    <script type="module" src="/static/main.js?v=halo_ui"></script>
+    <script type="module" src="/static/js/main.js?v=2"></script>
 </body>
 </html>
